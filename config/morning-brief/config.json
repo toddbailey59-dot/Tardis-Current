@@ -1,0 +1,58 @@
+{
+  "location": {
+    "name": "Harrow, Ontario",
+    "lat": 42.03339,
+    "lon": -82.91654,
+    "timezone": "America/Toronto"
+  },
+  "news": {
+    "feeds": [
+      { "name": "CBC Ontario", "url": "https://www.cbc.ca/webfeed/rss/rss-ontario" },
+      { "name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml" },
+      { "name": "Harrow News", "url": "https://news.google.com/rss/search?q=Harrow%20Ontario&hl=en-CA&gl=CA&ceid=CA:en" }
+    ],
+    "per_feed": 3,
+    "max_headlines": 9
+  },
+  "llm": {
+    "url": "http://127.0.0.1:8080/v1/chat/completions",
+    "model": "qwen2.5-coder-7b",
+    "max_tokens": 700,
+    "temperature": 0.3
+  },
+  "notify": true,
+  "brief_days": 7,
+  "fuel": {
+    "enabled": true,
+    "source": "gasbuddy",
+    "fuel_type": "regular_gas",
+    "nearest": 3,
+    "cheapest": 2
+  },
+  "voice": {
+    "enabled": true,
+    "auto_speak_brief": false,
+    "engine": "piper",
+    "piper": "~/.local/share/tardis-voice/venv/bin/piper",
+    "model": "~/.local/share/tardis-voice/models/en_GB-alan-medium.onnx",
+    "config": "~/.local/share/tardis-voice/models/en_GB-alan-medium.onnx.json",
+    "player": "paplay",
+    "length_scale": 1.05,
+    "noise_scale": 0.667,
+    "noise_w": 0.8,
+    "sentence_silence": 0.35,
+    "section_silence": 0.9,
+    "greetings": [
+      "Good morning, Doctor. The TARDIS is awake.",
+      "Ah, there you are, Doctor. All timelines accounted for, more or less.",
+      "Good morning, Doctor. The coffee is a scientific impossibility, but the tea is fine.",
+      "Good morning, Doctor. Everything is perfectly normal, which I find suspicious."
+    ],
+    "signoffs": [
+      "That is everything, Doctor. Try not to revolutionise anything before lunch.",
+      "Carry on, Doctor. I shall keep an eye on the timelines.",
+      "All done, Doctor. The universe can wait a moment.",
+      "Have a splendid day, Doctor. Mind the gaps in time."
+    ]
+  }
+}

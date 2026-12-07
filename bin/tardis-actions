@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Shared TARDIS assistant actions: email, calendar, backups, movies, and YouTube."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+
+EMAIL_URLS = {
+    "gmail": "https://mail.google.com/mail/u/0/",
+    "hotmail": "https://outlook.live.com/mail/0/",
+    "outlook": "https://outlook.live.com/mail/0/",
+}
+CALENDAR_URL = "http://127.0.0.1:3010"
+YOUTUBE_SEARCH_URL = "https://www.youtube.com/results?search_query="
+BACKUP_SCRIPT = Path.home() / "tardis-backup" / "backup.sh"
+
+MOVIES = [
+    {"title": "2001: A Space Odyssey", "year": 1968, "director": "Stanley Kubrick", "tags": ["classic", "space", "cerebral", "mystery"], "note": "The granddaddy of space epics: HAL 9000, monoliths, and a trip far beyond the stars."},
+    {"title": "Star Wars", "year": 1977, "director": "George Lucas", "tags": ["space opera", "classic", "adventure", "fun"], "note": "The original space opera that defined a galaxy far, far away."},
+    {"title": "Alien", "year": 1979, "director": "Ridley Scott", "tags": ["horror", "space", "classic", "tense"], "note": "Haunted-house sci-fi in deep space; still the gold standard for tension."},
+    {"title": "Blade Runner", "year": 1982, "director": "Ridley Scott", "tags": ["cyberpunk", "dystopian", "ai", "noir", "cerebral"], "note": "Rain-soaked neon noir about what it means to be human."},
+    {"title": "The Terminator", "year": 1984, "director": "James Cameron", "tags": ["action", "time travel", "classic", "ai"], "note": "A cyborg assassin, a time loop, and a machine that will not stop."},
+    {"title": "Gattaca", "year": 1997, "director": "Andrew Niccol", "tags": ["dystopian", "cerebral", "genetics", "romance"], "note": "A genetically 'inferior' man fakes his way into the space program."},
+    {"title": "Contact", "year": 1997, "director": "Robert Zemeckis", "tags": ["first contact", "space", "cerebral", "optimistic"], "note": "Faith, science, and a signal from Vega."},
+    {"title": "The Matrix", "year": 1999, "director": "The Wachowskis", "tags": ["cyberpunk", "action", "cerebral", "classic"], "note": "Reality is a simulation, and Neo has the red pill."},
+    {"title": "Minority Report", "year": 2002, "director": "Steven Spielberg", "tags": ["dystopian", "ai", "thriller", "action"], "note": "Pre-crime, holographic interfaces, and a fugitive cop."},
+    {"title": "Children of Men", "year": 2006, "director": "Alfonso Cuarón", "tags": ["dystopian", "tense", "cerebral", "drama"], "note": "A world with no children, seen through one incredible long take."},
+    {"title": "Sunshine", "year": 2007, "director": "Danny Boyle", "tags": ["space", "tense", "cerebral"], "note": "A crew races to restart the Sun before it dies."},
+    {"title": "Moon", "year": 2009, "director": "Duncan Jones", "tags": ["space", "cerebral", "ai", "lonely"], "note": "A solitary lunar miner discovers he is not alone — or himself."},
+    {"title": "Source Code", "year": 2011, "director": "Duncan Jones", "tags": ["time travel", "thriller", "cerebral"], "note": "An eight-minute loop with a bomb to find and a life to save."},
+    {"title": "Her", "year": 2013, "director": "Spike Jonze", "tags": ["ai", "romance", "cerebral", "bittersweet", "emotional"], "note": "A tender, strange love story between a man and an operating system."},
+    {"title": "Ex Machina", "year": 2014, "director": "Alex Garland", "tags": ["ai", "cerebral", "tense", "thriller"], "note": "A Turing test in a glass house, with a very manipulative result."},
+    {"title": "Interstellar", "year": 2014, "director": "Christopher Nolan", "tags": ["space", "time travel", "epic", "emotional"], "note": "Wormholes, black holes, and a father's promise across decades."},
+    {"title": "Edge of Tomorrow", "year": 2014, "director": "Doug Liman", "tags": ["action", "time travel", "fun"], "note": "Groundhog Day with an alien invasion and a very determined pilot."},
+    {"title": "Mad Max: Fury Road", "year": 2015, "director": "George Miller", "tags": ["action", "dystopian", "post-apocalyptic", "fun"], "note": "Two hours of flawless, gasoline-fuelled chase choreography."},
+    {"title": "Arrival", "year": 2016, "director": "Denis Villeneuve", "tags": ["first contact", "cerebral", "alien", "emotional"], "note": "Linguistics, heptapods, and a linear life seen all at once."},
+    {"title": "Blade Runner 2049", "year": 2017, "director": "Denis Villeneuve", "tags": ["cyberpunk", "dystopian", "ai", "cerebral", "noir"], "note": "A glowing, melancholy sequel that stands on its own."},
+    {"title": "Dune", "year": 2021, "director": "Denis Villeneuve", "tags": ["space opera", "epic", "dystopian", "classic"], "note": "Arrakis, spice, and a destiny written in sand."},
+    {"title": "Everything Everywhere All at Once", "year": 2022, "director": "Daniel Kwan & Daniel Scheinert", "tags": ["multiverse", "absurd", "emotional", "fun"], "note": "A laundromat, a multiverse, and a rock that changes everything."},
+]
+
+MOOD_ALIASES = {
+    "mind bending": ["cerebral", "multiverse", "time travel"],
+    "mind-bending": ["cerebral", "multiverse", "time travel"],
+    "thought provoking": ["cerebral"],
+    "thinking": ["cerebral"],
+    "scary": ["horror", "tense"],
+    "creepy": ["horror", "tense"],
+    "funny": ["fun", "absurd"],
+    "light": ["fun", "adventure", "optimistic"],
+    "epic": ["epic", "space opera"],
+    "robot": ["ai"],
+    "android": ["ai"],
+    "alien": ["alien", "first contact"],
+    "multiverse": ["multiverse", "time travel"],
+    "post apocalyptic": ["post-apocalyptic", "dystopian"],
+}
+
+
+def emit(payload: dict) -> int:
+    print(json.dumps(payload, indent=2))
+    return 0 if not payload.get("error") else 1
+
+
+def launch(url: str) -> None:
+    subprocess.Popen(
+        ["xdg-open", url],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def open_email(service: str) -> int:
+    requested = [part.strip().lower() for part in str(service).replace(",", " ").split()]
+    if not requested or "all" in requested:
+        requested = ["gmail", "hotmail"]
+    unknown = [item for item in requested if item not in EMAIL_URLS]
+    if unknown:
+        return emit({"error": f"Unknown email service: {', '.join(unknown)}. Use gmail, hotmail, or all."})
+    opened = []
+    for item in dict.fromkeys(requested):
+        launch(EMAIL_URLS[item])
+        opened.append(item)
+    return emit({"action": "open_email", "opened": opened, "status": "launched"})
+
+
+def open_calendar() -> int:
+    launch(CALENDAR_URL)
+    return emit({"action": "open_calendar", "url": CALENDAR_URL, "status": "launched"})
+
+
+def push_backups(message: str = "") -> int:
+    if not BACKUP_SCRIPT.exists():
+        return emit({"error": f"Backup script not found: {BACKUP_SCRIPT}"})
+    args = [str(BACKUP_SCRIPT)]
+    if message.strip():
+        args += [message.strip()]
+    args.append("--push")
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        result = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=900,
+            check=False,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return emit({"error": "Backup push timed out after 900 seconds"})
+    output = (result.stdout + result.stderr).strip()
+    if result.returncode != 0:
+        return emit({
+            "action": "push_backups",
+            "status": "failed",
+            "exit_code": result.returncode,
+            "output": output[-4000:],
+            "error": "Backup push failed",
+        })
+    return emit({
+        "action": "push_backups",
+        "status": "pushed",
+        "exit_code": 0,
+        "output": output[-4000:],
+    })
+
+
+def suggest_movie(mood: str = "") -> int:
+    requested = [part.strip().lower() for part in str(mood).split(",") if part.strip()]
+    candidates = MOVIES
+    if requested:
+        wanted = set(requested)
+        for term in requested:
+            wanted.update(MOOD_ALIASES.get(term, []))
+        candidates = [
+            movie for movie in MOVIES
+            if any(term in tag for term in wanted for tag in movie["tags"])
+        ]
+        if not candidates:
+            return emit({
+                "error": f"No sci-fi picks matched '{mood}'. Try: action, cerebral, "
+                         "space, cyberpunk, ai, time travel, horror, dystopian, "
+                         "first contact, classic, fun, emotional.",
+            })
+    pick = random.choice(candidates)
+    return emit({
+        "action": "suggest_movie",
+        "title": pick["title"],
+        "year": pick["year"],
+        "director": pick["director"],
+        "tags": pick["tags"],
+        "note": pick["note"],
+        "youtube_query": f"{pick['title']} {pick['year']} trailer",
+        "status": "suggested",
+    })
+
+
+def find_on_youtube(query: str) -> int:
+    query = str(query).strip()
+    if not query:
+        return emit({"error": "Give me something to find on YouTube."})
+    url = YOUTUBE_SEARCH_URL + urllib.parse.quote_plus(query)
+    launch(url)
+    return emit({
+        "action": "find_on_youtube",
+        "query": query,
+        "url": url,
+        "status": "launched",
+    })
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="TARDIS assistant actions")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    email = sub.add_parser("open-email", help="Open webmail in the default browser")
+    email.add_argument("service", nargs="?", default="all", help="gmail, hotmail, or all (default: all)")
+
+    sub.add_parser("open-calendar", help="Open the local TARDIS calendar")
+
+    push = sub.add_parser("push-backups", help="Commit and push the TARDIS backup repo")
+    push.add_argument("message", nargs="?", default="", help="Optional commit message")
+
+    movie = sub.add_parser("suggest-movie", help="Suggest a good sci-fi movie to watch")
+    movie.add_argument("mood", nargs="?", default="", help="Optional genre/mood, e.g. 'space', 'cyberpunk', 'mind-bending'")
+
+    youtube = sub.add_parser("find-on-youtube", help="Search YouTube in the default browser")
+    youtube.add_argument("query", help="What to find on YouTube")
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    if args.command == "open-email":
+        return open_email(args.service)
+    if args.command == "open-calendar":
+        return open_calendar()
+    if args.command == "push-backups":
+        return push_backups(args.message)
+    if args.command == "suggest-movie":
+        return suggest_movie(args.mood)
+    if args.command == "find-on-youtube":
+        return find_on_youtube(args.query)
+    return emit({"error": "Unknown command"})
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

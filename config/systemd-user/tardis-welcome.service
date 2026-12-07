@@ -1,0 +1,14 @@
+[Unit]
+Description=TARDIS welcome window
+PartOf=graphical-session.target
+After=graphical-session.target tardis-shell.service
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/kitty --class welcome -e %h/bin/tardis welcome
+Restart=no
+Slice=session.slice
+
+[Install]
+WantedBy=graphical-session.target

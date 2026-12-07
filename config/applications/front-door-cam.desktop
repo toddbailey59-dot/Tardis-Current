@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Front Door Camera
+GenericName=Doorbell camera
+Comment=Live view of the front door (Reolink battery camera via bairelay)
+Exec=/home/doctor/bin/tardis cam
+Icon=camera-web
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=camera;door;doorbell;reolink;front;fdcam;
+StartupNotify=false

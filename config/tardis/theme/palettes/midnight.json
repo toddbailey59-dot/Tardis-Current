@@ -1,0 +1,35 @@
+{
+  "name": "midnight",
+  "label": "Midnight",
+  "colors": {
+    "bg":        "0b0f16",
+    "panel":     "121722",
+    "panelSoft": "1d2637",
+    "border":    "3c4b63",
+    "text":      "dfe6f1",
+    "muted":     "8d9bb1",
+    "cream":     "f2f5fa",
+    "accent":    "5b8dd9",
+    "gold":      "d9b45b",
+    "green":     "9ed67f",
+    "red":       "e06c75",
+    "shadow":    "05070b",
+
+    "ansi0":  "0b0f16",
+    "ansi1":  "e06c75",
+    "ansi2":  "98c379",
+    "ansi3":  "e5c07b",
+    "ansi4":  "61afef",
+    "ansi5":  "c678dd",
+    "ansi6":  "56b6c2",
+    "ansi7":  "dfe6f1",
+    "ansi8":  "5c6370",
+    "ansi9":  "e06c75",
+    "ansi10": "98c379",
+    "ansi11": "e5c07b",
+    "ansi12": "61afef",
+    "ansi13": "c678dd",
+    "ansi14": "56b6c2",
+    "ansi15": "f2f5fa"
+  }
+}

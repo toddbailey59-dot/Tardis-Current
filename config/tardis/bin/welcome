@@ -1,0 +1,29 @@
+#!/bin/sh
+# Welcome window contents, opened as `kitty --class welcome`.
+# Bound by the welcome-float window rule in doctor.lua.
+set -eu
+
+clear 2>/dev/null || true
+
+if command -v fastfetch >/dev/null 2>&1; then
+    fastfetch --logo none 2>/dev/null || fastfetch 2>/dev/null || true
+else
+    printf 'T.A.R.D.I.S\n'
+fi
+
+printf '\n'
+printf '  Time And Relative Dimension In Space\n'
+printf '  SUPER+H  shell help     SUPER+K  power menu\n'
+printf '  SUPER+A  launcher       SUPER+TAB  overview\n'
+printf '  tardis help             from any terminal\n'
+printf '\n'
+
+if [ -f "$HOME/.config/hypr/keybinds.txt" ]; then
+    sed -n '1,48p' "$HOME/.config/hypr/keybinds.txt"
+fi
+
+# Keep the kitty --class welcome window open until dismissed.
+if [ -t 0 ]; then
+    printf '\nPress Enter to close. '
+    read -r _ || true
+fi

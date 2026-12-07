@@ -1,0 +1,16 @@
+# bairelay — RTSP bridge for the Reolink Argus Pro (front door).
+# Battery camera: it is not reachable on any LAN port. bairelay discovers it
+# through Reolink's P2P relay and talks Baichuan over UDP, then serves RTSP.
+bind = "127.0.0.1"
+bind_port = 8554
+
+[[cameras]]
+name = "frontdoor"
+username = "admin"
+password = "REDACTED"
+uid = "95270001G6N09EKO"
+channel_id = 0
+stream = "main"
+# Let the camera sleep again once nothing is watching.
+idle_disconnect = true
+idle_disconnect_timeout_secs = 4500

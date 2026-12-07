@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Local AI
+GenericName=Local AI assistant
+Comment=Local AI coding assistant (OpenCode on the local Qwen2.5 Coder brain)
+Exec=/home/doctor/bin/tardis ai open
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;
+Keywords=local;ai;opencode;jarvis;code;assistant;llm;
+StartupNotify=false

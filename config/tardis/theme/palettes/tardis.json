@@ -1,0 +1,35 @@
+{
+  "name": "tardis",
+  "label": "TARDIS · 4th Doctor",
+  "colors": {
+    "bg":        "0a1424",
+    "panel":     "0d1b31",
+    "panelSoft": "123a6b",
+    "border":    "22558f",
+    "text":      "efe5c6",
+    "muted":     "9aa8c0",
+    "cream":     "efe5c6",
+    "accent":    "22558f",
+    "gold":      "e5b64c",
+    "green":     "c3e88d",
+    "red":       "f07178",
+    "shadow":    "0a0a1a",
+
+    "ansi0":  "0a1424",
+    "ansi1":  "c0392b",
+    "ansi2":  "3e7c4f",
+    "ansi3":  "e5b64c",
+    "ansi4":  "22558f",
+    "ansi5":  "5c1f2f",
+    "ansi6":  "2e6f6f",
+    "ansi7":  "efe5c6",
+    "ansi8":  "4a5874",
+    "ansi9":  "d2543f",
+    "ansi10": "5a9a6f",
+    "ansi11": "f2cf7a",
+    "ansi12": "5a8fc9",
+    "ansi13": "8a4a5f",
+    "ansi14": "54a8a8",
+    "ansi15": "ffffff"
+  }
+}

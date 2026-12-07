@@ -1,0 +1,35 @@
+{
+  "name": "ember",
+  "label": "Ember",
+  "colors": {
+    "bg":        "170d0b",
+    "panel":     "241412",
+    "panelSoft": "3a2119",
+    "border":    "71422f",
+    "text":      "f3e2cf",
+    "muted":     "b39a89",
+    "cream":     "fff1dd",
+    "accent":    "e07a3f",
+    "gold":      "e5b64c",
+    "green":     "7fa86b",
+    "red":       "d2543f",
+    "shadow":    "0b0605",
+
+    "ansi0":  "170d0b",
+    "ansi1":  "d2543f",
+    "ansi2":  "7fa86b",
+    "ansi3":  "e5b64c",
+    "ansi4":  "c97b4a",
+    "ansi5":  "a85f6b",
+    "ansi6":  "6f9a95",
+    "ansi7":  "f3e2cf",
+    "ansi8":  "6b4a3c",
+    "ansi9":  "e8735a",
+    "ansi10": "94bd7d",
+    "ansi11": "f2cf7a",
+    "ansi12": "dd9a63",
+    "ansi13": "c47a86",
+    "ansi14": "8fb5b0",
+    "ansi15": "fff1dd"
+  }
+}

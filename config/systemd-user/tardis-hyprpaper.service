@@ -1,0 +1,20 @@
+[Unit]
+Description=TARDIS wallpaper daemon (hyprpaper)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/hyprpaper
+# Wait for the hyprpaper IPC socket, then apply the current wallpaper pair.
+# Runs again whenever hyprpaper restarts, so no separate oneshot is needed.
+ExecStartPost=/bin/sh -c 'i=0; until /usr/bin/hyprctl hyprpaper listactive >/dev/null 2>&1; do i=$$((i+1)); [ "$$i" -ge 50 ] && exit 0; sleep 0.1; done; %h/bin/tardis wp apply >/dev/null 2>&1 || true'
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=20
+TimeoutStopSec=5
+Slice=session.slice
+
+[Install]
+WantedBy=graphical-session.target

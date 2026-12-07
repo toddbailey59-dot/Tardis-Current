@@ -1,0 +1,427 @@
+#!/bin/sh
+# tardis — one entry point for the TARDIS desktop.
+#
+# Replaces the two ad-hoc namespaces (long `qs ipc ... call tardis toggleX`
+# strings and a pile of ~/bin scripts) with a single verb/noun CLI.
+set -eu
+
+SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+ROOT=$(CDPATH= cd -- "$(dirname -- "$SELF")/.." && pwd)
+SHELL_DIR=${TARDIS_SHELL_DIR:-"$HOME/.config/quickshell/tardis-shell"}
+STATE_DIR=${XDG_STATE_HOME:-"$HOME/.local/state"}/tardis
+PICTURES="$HOME/Pictures"
+
+shell_ipc() {
+    qs ipc -p "$SHELL_DIR" call tardis "$@"
+}
+
+die() { printf 'tardis: %s\n' "$*" >&2; exit 1; }
+
+cmd_shell() {
+    sub=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
+    case $sub in
+        ""|-h|--help)
+            printf 'usage: tardis shell <panel>\n\n'
+            printf '  launcher  power  notifications  quick  clipboard  chat\n'
+            printf '  settings  help   overview       overview-back     close\n'
+            printf '  gallery   reload overview-cycle\n'
+            return 0
+            ;;
+        launcher|apps)        fn=toggleLauncher ;;
+        power)                fn=togglePower ;;
+        notifications|notifs) fn=toggleNotifications ;;
+        quick|quick-settings) fn=toggleQuick ;;
+        clipboard|clip)       fn=toggleClipboard ;;
+        chat)                 fn=toggleChat ;;
+        settings)             fn=toggleSettings ;;
+        help|keybinds)        fn=toggleHelp ;;
+        gallery|wallpapers)   fn=toggleWallpaperGallery ;;
+        overview|overview-cycle) fn=overviewCycle ;;
+        overview-back|overview-prev) fn=overviewCycleBack ;;
+        close|close-overlays) fn=closeOverlays ;;
+        reload)               fn=reloadShell ;;
+        *) die "unknown shell panel: $sub" ;;
+    esac
+    shell_ipc "$fn"
+}
+
+cmd_cam() {
+    sub=${1:-toggle}
+    pidfile="$STATE_DIR/cam.pid"
+    rtsp="rtsp://127.0.0.1:8554/frontdoor/main"
+
+    # mpv is the window; bairelay (systemd user unit) is the RTSP bridge that
+    # reaches the battery camera over Reolink's P2P relay.
+    cam_pid() {
+        p=$(cat "$pidfile" 2>/dev/null) || return 1
+        [ -n "$p" ] && kill -0 "$p" 2>/dev/null && grep -q mpv "/proc/$p/cmdline" 2>/dev/null
+    }
+
+    cam_start() {
+        command -v mpv >/dev/null 2>&1 || die "mpv is not installed: sudo pacman -S --needed mpv"
+        [ -x /home/doctor/bin/bairelay ] || die "bairelay binary missing from ~/bin"
+        systemctl --user start bairelay.service 2>/dev/null || \
+            die "bairelay.service failed - systemctl --user status bairelay"
+        i=0
+        while [ "$i" -lt 50 ]; do
+            ss -ltn 2>/dev/null | grep -q '127\.0\.0\.1:8554' && break
+            i=$((i + 1))
+            sleep 0.1
+        done
+        mkdir -p "$STATE_DIR"
+        setsid -f mpv --no-border --wayland-app-id=tardis-cam \
+            --title='Front Door' --rtsp-transport=tcp --profile=low-latency \
+            --network-timeout=90 --hwdec=auto-safe --no-osc --really-quiet=yes \
+            "$rtsp" >/dev/null 2>&1
+        sleep 1
+        p=$(pgrep -f '^mpv --no-border --wayland-app-id=tardis-cam' | head -1)
+        if [ -n "$p" ]; then
+            printf '%s\n' "$p" > "$pidfile"
+            printf 'cam: front door open (camera wake takes ~10-30s)\n'
+        else
+            rm -f "$pidfile"
+            die "mpv exited immediately - check: journalctl --user -u bairelay -n 20"
+        fi
+    }
+
+    case $sub in
+        stop|close|off)
+            if cam_pid; then kill "$(cat "$pidfile")" 2>/dev/null || true; fi
+            rm -f "$pidfile"
+            printf 'cam: closed\n'
+            ;;
+        toggle|start|on|"")
+            if cam_pid; then
+                kill "$(cat "$pidfile")" 2>/dev/null || true
+                rm -f "$pidfile"
+                printf 'cam: closed\n'
+                return 0
+            fi
+            cam_start
+            ;;
+        status)
+            if cam_pid; then
+                printf 'cam: on (%s)\n' "$(cat "$pidfile")"
+            else
+                printf 'cam: off\n'
+            fi
+            ;;
+        *) die "usage: tardis cam [toggle|start|stop|status]" ;;
+    esac
+}
+
+cmd_theme() {
+    sub=${1:-show}
+    case $sub in
+        list|ls)
+            python3 "$ROOT/theme/gen.py" --list
+            ;;
+        show|current)
+            current=$(cat "$STATE_DIR/current-theme" 2>/dev/null || echo tardis)
+            printf 'theme: %s\n' "$current"
+            python3 - "$ROOT/theme/palettes/$current.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+for k, v in data["colors"].items():
+    print(f"  {k:<9} #{v}")
+PY
+            ;;
+        apply)
+            current=$(cat "$STATE_DIR/current-theme" 2>/dev/null || echo tardis)
+            python3 "$ROOT/theme/gen.py" "$current"
+            hyprctl reload >/dev/null
+            shell_ipc reloadShell >/dev/null || true
+            ;;
+        set)
+            name=${2:-} ; [ -n "$name" ] || die "usage: tardis theme set <name>"
+            [ -f "$ROOT/theme/palettes/$name.json" ] || die "unknown palette: $name"
+            # With the shell up, settingsSet triggers Settings.applyTheme, which
+            # regenerates Hyprland + kitty and flips the live palette in one
+            # step. Without it, generate directly.
+            if shell_ipc settingsSet theme "$name" >/dev/null 2>&1; then
+                :
+            else
+                python3 "$ROOT/theme/gen.py" "$name"
+                hyprctl reload >/dev/null
+            fi
+            ;;
+        generate)
+            # Used by Settings.applyTheme (the in-shell theme picker).
+            name=${2:-$(cat "$STATE_DIR/current-theme" 2>/dev/null || echo tardis)}
+            python3 "$ROOT/theme/gen.py" "$name"
+            hyprctl reload >/dev/null
+            ;;
+        *) die "usage: tardis theme [list|show|set NAME|apply]" ;;
+    esac
+}
+
+cmd_wp() {
+    sub=${1:-next}
+    . "$HOME/bin/wp-common.sh"
+    case $sub in
+        next)   exec "$HOME/bin/wp-next" ;;
+        apply)  [ -n "${2:-}" ] || die "usage: tardis wp apply <pair>"
+                exec "$HOME/bin/wp-apply" "$2" ;;
+        list|ls) list_pairs ;;
+        current) current_pair; echo ;;
+        prev)
+            cur=$(current_pair); prev=""; last=""
+            for pair in $(list_pairs); do
+                [ "$pair" = "$cur" ] && prev=$last
+                last=$pair
+            done
+            [ -n "$prev" ] || prev=$last
+            apply_pair "$prev"
+            printf 'wallpaper: %s\n' "$prev"
+            ;;
+        gallery) shell_ipc toggleWallpaperGallery ;;
+        *) die "usage: tardis wp [next|prev|apply PAIR|list|current|gallery]" ;;
+    esac
+}
+
+cmd_shot() {
+    sub=${1:-full}
+    mkdir -p "$PICTURES"
+    out="$PICTURES/$(date +%Y-%m-%d_%H%M%S_%3N).png"
+    case $sub in
+        full|screen)
+            grim "$out" ;;
+        region|area)
+            geom=$(slurp) || exit 0
+            [ -n "$geom" ] || exit 0
+            grim -g "$geom" "$out" ;;
+        window)
+            geom=$(hyprctl activewindow -j | python3 -c '
+import json, sys
+w = json.load(sys.stdin)
+if not w or "at" not in w:
+    sys.exit(1)
+x, y = w["at"]; width, height = w["size"]
+print(f"{x},{y} {width}x{height}")
+') || die "no focused window"
+            grim -g "$geom" "$out" ;;
+        *) die "usage: tardis shot [full|region|window]" ;;
+    esac
+    printf '%s\n' "$out"
+}
+
+cmd_scratchpad() {
+    # Toggle semantics: always toggle. `activeworkspace` reports the
+    # underlying workspace even while a special workspace is shown, so it
+    # cannot be used to decide direction. Spawn a terminal only when the
+    # scratchpad workspace is empty.
+    count=$(hyprctl clients -j | python3 -c '
+import json, sys
+print(sum(1 for c in json.load(sys.stdin) if c.get("workspace", {}).get("name") == "special:magic"))
+')
+    if [ "$count" -eq 0 ]; then
+        # Hyprland 0.57 Lua config: dispatch takes a Lua dispatcher expression.
+        hyprctl dispatch 'hl.dsp.exec_cmd("kitty --class scratchpad")' >/dev/null
+        i=0
+        while [ "$i" -lt 40 ]; do
+            sleep 0.05
+            count=$(hyprctl clients -j | python3 -c '
+import json, sys
+print(sum(1 for c in json.load(sys.stdin) if c.get("workspace", {}).get("name") == "special:magic"))
+')
+            [ "$count" -gt 0 ] && break
+            i=$((i + 1))
+        done
+    fi
+    hyprctl dispatch 'hl.dsp.workspace.toggle_special("magic")' >/dev/null
+}
+
+cmd_status() {
+    current=$(cat "$STATE_DIR/current-theme" 2>/dev/null || echo unknown)
+    printf 'theme      %s\n' "$current"
+    if shell_ipc statsInfo >/dev/null 2>&1; then
+        printf 'shell      up (%s)\n' "$SHELL_DIR"
+    else
+        printf 'shell      down\n'
+    fi
+    printf 'monitors   %s\n' "$(hyprctl monitors -j | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+    printf 'workspaces %s\n' "$(hyprctl workspaces -j | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+    printf 'services   %s\n' "$(systemctl --user is-active tardis-shell.service tardis-hyprpaper.service hyprpolkitagent.service 2>/dev/null | tr '\n' ' ')"
+    printf 'backup     %s\n' "$(git -C "$HOME/tardis-backup" log -1 --format='%h %s' 2>/dev/null || echo none)"
+}
+
+cmd_ai() {
+    # Local AI passthrough to the TARDIS local brain (Ollama + jarvis), which
+    # has real tools and a self-verifying code-writing pipeline.
+    case "${1:-}" in
+        open)
+            shift
+            exec kitty --class ai -e opencode
+            ;;
+        *)
+            exec "$HOME/.local/bin/jarvis" "$@"
+            ;;
+    esac
+}
+
+cmd_doctor() {
+    rc=0
+    printf 'binaries (Hyprland exec binds)\n'
+    python3 - <<'PY' || rc=1
+import os, pathlib, re, shutil, sys
+
+home = pathlib.Path.home()
+files = [home / ".config/hypr/doctor.lua", home / ".config/hypr/hyprland.lua"]
+seen, missing = set(), 0
+for f in files:
+    src = f.read_text()
+    for m in re.finditer(r'exec_cmd\(\s*', src):
+        j, start, term = m.end(), None, None
+        while j < len(src):
+            if src.startswith('[[', j):
+                start, term = j + 2, ']]'
+                break
+            if src[j] == '"':
+                start, term = j + 1, '"'
+                break
+            if src[j] in ')]':
+                break
+            j += 1
+        if start is None:
+            continue
+        end = src.find(term, start)
+        if end < 0:
+            continue
+        line_start = src.rfind('\n', 0, m.start()) + 1
+        if src[line_start:m.start()].lstrip().startswith('--'):
+            continue
+        body = src[start:end]
+        prefix = "/home/doctor/bin/tardis" if "TARDIS" in src[m.end():start] else ""
+        words = (prefix + " " + body).split()
+        if not words:
+            continue
+        cmd = words[0].replace("~", str(home), 1)
+        if cmd.startswith("-") or "$" in cmd or cmd in seen:
+            continue
+        seen.add(cmd)
+        found = shutil.which(cmd) or (os.path.isfile(cmd) and os.access(cmd, os.X_OK))
+        if found:
+            print(f"  ok        {words[0]}")
+        else:
+            missing += 1
+            print(f"  MISSING   {words[0]}  ({f.name})")
+sys.exit(1 if missing else 0)
+PY
+
+    printf 'session\n'
+    for u in tardis-shell tardis-hyprpaper hyprpolkitagent; do
+        st=$(systemctl --user is-active "$u.service" 2>/dev/null || true)
+        [ "$st" = active ] || rc=1
+        printf '  %-9s %s\n' "$st" "$u.service"
+    done
+    if [ "$(systemctl --user is-enabled dunst.service 2>/dev/null || true)" = masked ]; then
+        printf '  %-9s dunst.service\n' masked
+    else
+        printf '  %-9s dunst.service (expected masked)\n' engaged
+        rc=1
+    fi
+
+    printf 'camera\n'
+    cam_cfg="$HOME/.config/bairelay/config.toml"
+    if [ -x "$HOME/bin/bairelay" ]; then
+        printf '  ok        ~/bin/bairelay\n'
+    else
+        printf '  MISSING   ~/bin/bairelay\n'
+        rc=1
+    fi
+    if [ -f "$cam_cfg" ]; then
+        perm=$(stat -c '%a' "$cam_cfg" 2>/dev/null || printf '?')
+        if [ "$perm" = 600 ]; then
+            printf '  ok        bairelay/config.toml (600)\n'
+        else
+            printf '  DRIFT     bairelay/config.toml mode %s (want 600)\n' "$perm"
+            rc=1
+        fi
+    else
+        printf '  MISSING   bairelay/config.toml\n'
+        rc=1
+    fi
+    cam_state=$(systemctl --user is-active bairelay.service 2>/dev/null || true)
+    cam_enabled=$(systemctl --user is-enabled bairelay.service 2>/dev/null || true)
+    if [ "$cam_state" = active ] && [ "$cam_enabled" = enabled ] \
+        && ss -ltn 2>/dev/null | grep -q '127\.0\.0\.1:8554'; then
+        printf '  ok        bairelay.service (:8554)\n'
+    else
+        printf '  DRIFT     bairelay.service (%s/%s, listener %s)\n' \
+            "${cam_state:-unknown}" "${cam_enabled:-unknown}" \
+            "$(ss -ltn 2>/dev/null | grep -q '127\.0\.0\.1:8554' && printf up || printf down)"
+        rc=1
+    fi
+
+    printf 'theme\n'
+    for rel in hypr/theme.lua kitty/theme.conf quickshell/Palette.js; do
+        case $rel in
+            hypr/*)  live="$HOME/.config/hypr/theme.lua" ;;
+            kitty/*) live="$HOME/.config/kitty/theme.conf" ;;
+            *)       live="$SHELL_DIR/Palette.js" ;;
+        esac
+        if cmp -s "$ROOT/build/$rel" "$live"; then
+            printf '  ok        %s\n' "$rel"
+        else
+            printf '  DRIFT     %s (run: tardis theme apply)\n' "$rel"
+            rc=1
+        fi
+    done
+    return $rc
+}
+
+usage() {
+    cat <<EOF
+tardis — TARDIS desktop control
+
+  tardis shell <panel>        toggle launcher, power, notifications, quick,
+                              clipboard, chat, settings, help, gallery,
+                              overview, overview-back, close, reload
+  tardis theme list           list palettes
+  tardis theme show           current palette and colors
+  tardis theme set <name>     apply palette to Hyprland + kitty + shell
+  tardis theme apply          re-apply the current palette (after editing JSON)
+  tardis theme generate <n>   regenerate Hyprland/kitty only (used by the shell)
+  tardis wp next|prev         cycle wallpaper pairs
+  tardis wp apply <pair>      set a wallpaper pair
+  tardis wp list|current      inspect pairs
+  tardis shot [full|region|window]   screenshot to ~/Pictures
+  tardis scratchpad           toggle the scratchpad workspace
+  tardis cam [toggle|stop|status]  front door cam (Reolink P2P via bairelay)
+  tardis ai <task...> [code --out file]
+                              local AI via jarvis (ask / code)
+  tardis ai open              local AI coding session (OpenCode on local brain)
+  tardis welcome              open the welcome window
+  tardis backup [msg] [--push]  snapshot dotfiles (git-backed)
+  tardis push                 push this project to Rassilon/local (and USB if mounted)
+  tardis reload               reload Hyprland and the shell
+  tardis status               one-line health summary
+  tardis doctor               check bind binaries, session units, theme sync
+  tardis ipc <fn> [args...]   raw Quickshell IPC passthrough
+EOF
+}
+
+case ${1:-} in
+    ""|-h|--help|help) usage ;;
+    shell)      shift; cmd_shell "$@" ;;
+    theme)      shift; cmd_theme "$@" ;;
+    wp|wallpaper) shift; cmd_wp "$@" ;;
+    shot|screenshot) shift; cmd_shot "$@" ;;
+    scratchpad) cmd_scratchpad ;;
+    cam)        shift; cmd_cam "$@" ;;
+    ai)         shift; cmd_ai "$@" ;;
+    welcome)    exec "$ROOT/bin/welcome" ;;
+    push)
+        git -C "$ROOT" push origin
+        usb=$(git -C "$ROOT" remote get-url usb 2>/dev/null || true)
+        if [ -n "$usb" ] && [ -d "$(dirname "$usb")" ]; then
+            git -C "$ROOT" push usb
+        fi
+        ;;
+    backup)     shift; exec "$HOME/tardis-backup/backup.sh" "$@" ;;
+    reload)     hyprctl reload >/dev/null; shell_ipc reloadShell >/dev/null || true ;;
+    status)     cmd_status ;;
+    doctor)     cmd_doctor ;;
+    ipc)        shift; shell_ipc "$@" ;;
+    *) die "unknown command: $1 (try: tardis help)" ;;
+esac

@@ -1,0 +1,12 @@
+[Unit]
+Description=Bairelay RTSP bridge for the front door camera (Reolink battery, P2P)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/home/doctor/bin/bairelay -c /home/doctor/.config/bairelay/config.toml rtsp
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Open WebUI (local ChatGPT-like page)
+After=local-ai.service local-ai-proxy.service
+Requires=local-ai.service local-ai-proxy.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/open-webui
+Environment=OPENAI_API_BASE_URL=http://127.0.0.1:8080/v1
+Environment=OPENAI_API_KEY=local
+Environment=WEBUI_AUTH=true
+Environment=CORS_ALLOW_ORIGIN=http://127.0.0.1:3000
+EnvironmentFile=%h/.config/open-webui/webui.env
+Environment=DATA_DIR=%h/.local/share/open-webui/data
+ExecStart=%h/.local/share/open-webui/venv/bin/open-webui serve --host 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
